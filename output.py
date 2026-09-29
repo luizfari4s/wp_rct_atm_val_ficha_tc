@@ -26,7 +26,7 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
 
     logger.write( etapa='output', mensagem=f'ref separação de fichas')
     ficha_out = ficha_out[[
-        'data_processamento','gpm','Status','Lote','Data_inicio_importacao',
+        'data_processamento','gpm','Status','Lote','Data_inicio_importacao','data_recebimento',
         
         'dt_ficha','mes_produtivo_ficha','flag_complementar','Pre_Origen','Origen_Recrutado_32_IHS','Origen_Recrutado_42_Expansao','Origem_importar','validacao_gacode','Validacao_Origem',
         'Data_Entrada_GPM','mes_produtivo',
@@ -68,6 +68,7 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
         'Lote','Data_inicio_importacao', 'Status',# Base LOTES
         'dt_ficha',
         'mes_produtivo_ficha',
+        'data_recebimento',
         'Decisao_Final',
         'PanelSmart#1',
         'qtd_indiv(P12a#1)',
@@ -94,8 +95,6 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
         
     ]]
 
-    detalhe.loc[detalhe.mes_produtivo == '2026-08'].Status.value_counts(dropna=False)
-
     detalhe.drop_duplicates(inplace=True)
 
     logger.write( etapa='output', mensagem=f'ref atualização overview')
@@ -107,15 +106,17 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
         .reset_index()
     ).rename(columns={'PanelSmart#1':'iddomicilio'})
 
-    ordem = [
-        'OFF - TESTE',
-        'OFF - MORTALIDADE',
-        'SUBIR GPM',
-        'OFF - ABAIXO DE 5 ATOS',
-        'SUBIR GPM - AJUSTAR ORIGEM',
-        'OFF - REGIÃO FORA DA COLETA',
-        'SUBIR GPM - ACIMA DE 5 ATOS)',
-        'GPM - FICHA IMPORTADA'
+    ordem = [     
+            'SUBIR GPM',
+            'SUBIR GPM - AJUSTAR ORIGEM',
+            'SUBIR GPM - ACIMA DE >1 ATO',
+            'OFF - 0 ATOS',
+            'OFF - REGIÃO FORA DA COLETA',
+            'OFF - MORTALIDADE',
+            'OFF - TESTE',
+            'OFF - DUPLICIDADES',
+            'GPM - FICHA IMPORTADA'
+            
     ]
 
     overview['Decisao_Final'] = Categorical(
@@ -133,12 +134,12 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
     leads_bolsa = ficha_out[
      (ficha_out.gpm == False) &      
     ~(ficha_out.Lote.isna()) &
-     (ficha_out.Decisao_Final.isin(['SUBIR GPM - CRITERIO DE QUALIDADE (<25 ATOS)',
+     (ficha_out.Decisao_Final.isin(['SUBIR GPM - ACIMA DE >1 ATO',
                                     'SUBIR GPM - AJUSTAR ORIGEM',
                                     'SUBIR GPM']))][[
     "P10b#1",
     'P10a#1',
-    'data_processamento',
+    'data_recebimento',
     'Status',
     'Lote',
     'Data_inicio_importacao',
@@ -249,8 +250,11 @@ def arquivos_de_saida(df_rct_batch_vivos_pend_importacao,df_ficha,df_periodo,pst
     import pandas as pd
     
     periodo_real = obter_periodo_produtivo(data_atual, df_periodo)
+    from pandas import to_datetime
+    data_corte = to_datetime(detalhe.data_recebimento.max())
+    periodo_corte = obter_periodo_produtivo(data_corte, df_periodo)
 
-    nm_arquivo = f'/PROD_VALIDACAO_FICHA_TC_{periodo_real}.xlsx'
+    nm_arquivo = f'/PROD_VALIDACAO_FICHA_TC_{periodo_corte}.xlsx'
     output = str(pst_out) + nm_arquivo
 
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
