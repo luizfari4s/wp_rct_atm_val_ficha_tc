@@ -91,7 +91,7 @@ def analise_segmentacao_origens(df_ids_recrutados_origen_validacao):
 
     cond_aprovado = (
         (df_ids_recrutados_origen_validacao['Validacao_Origem'] == 'ORIGEM_CORRETA') &
-        (df_ids_recrutados_origen_validacao['NumCompras'] >= 5) &
+        (df_ids_recrutados_origen_validacao['saida_decisao'] != 'AGUARDAR') &
         (df_ids_recrutados_origen_validacao['Data_Entrada'].isna())
     )
 
@@ -99,7 +99,7 @@ def analise_segmentacao_origens(df_ids_recrutados_origen_validacao):
 
     cond_ajustar_origem = (
         (df_ids_recrutados_origen_validacao['Validacao_Origem'] == 'ORIGEM_INCORRETA') &
-        (df_ids_recrutados_origen_validacao['NumCompras'] >= 1) &
+        (df_ids_recrutados_origen_validacao['saida_decisao'] != 'AGUARDAR') &
         (df_ids_recrutados_origen_validacao['Data_Entrada'].isna())
     )
 
@@ -109,15 +109,18 @@ def analise_segmentacao_origens(df_ids_recrutados_origen_validacao):
 
     logger.write( etapa='processamento', mensagem=f'ref ajuste posterior origem')
     cond_qualidade = (
+        (df_ids_recrutados_origen_validacao['saida_decisao'] == 'AGUARDAR') &
         (df_ids_recrutados_origen_validacao['Validacao_Origem'].isin(['ORIGEM_CORRETA','ORIGEM_INCORRETA'])) & 
-        (df_ids_recrutados_origen_validacao['NumCompras'] >= 1) &
+        (df_ids_recrutados_origen_validacao['NumCompras'] >= 5) &
         (df_ids_recrutados_origen_validacao['Data_Entrada'].isna())
         
     )
 
+
     cond_gom = (
         ~df_ids_recrutados_origen_validacao['Data_Entrada'].isna()
     )
+
     logger.write( etapa='processamento', mensagem=f'ref regra hard code linha 122 origen_analisys (revisar)')
     cond_teste =(
         df_ids_recrutados_origen_validacao['P10d_t'].isin(['teste@gmail.com',
@@ -130,43 +133,35 @@ def analise_segmentacao_origens(df_ids_recrutados_origen_validacao):
     )
 
     cond_abaixo_5_atos = (
-        ((df_ids_recrutados_origen_validacao['NumCompras'] < 1) | (df_ids_recrutados_origen_validacao['NumCompras'].isna())) &
-        (df_ids_recrutados_origen_validacao['Data_Entrada'].isna())
+    (df_ids_recrutados_origen_validacao['saida_decisao'] == 'AGUARDAR') &
+    (df_ids_recrutados_origen_validacao['NumCompras'] < 5) &
+    (df_ids_recrutados_origen_validacao['Data_Entrada'].isna())
     )
-
-    cond_dupli = (
-            (df_ids_recrutados_origen_validacao['Duplicidade_de_Email'] == True) | 
-            (df_ids_recrutados_origen_validacao['Duplicidade_de_Telefone'] == True)
-        )
-
     logger.write( etapa='processamento', mensagem=f'ref segmentação de bases para importação mediante regras')
     df_ids_recrutados_origen_validacao['Decisao_Final'] = np.select(
         [
-            cond_dupli,
             cond_teste,
             cond_mortalidade,
             cond_aprovado,
-            cond_ajustar_origem,
             cond_abaixo_5_atos,
+            cond_ajustar_origem,
             cond_setor,
             cond_qualidade,
-            cond_gom,
+            cond_gom
             
         ],
         [
-            'OFF - DUPLICIDADES',
             'OFF - TESTE',
             'OFF - MORTALIDADE',
             'SUBIR GPM',
+            'OFF - ABAIXO DE 5 ATOS',
             'SUBIR GPM - AJUSTAR ORIGEM',
-            'OFF - 0 ATOS',
             'OFF - REGIÃO FORA DA COLETA',
-            'SUBIR GPM - ACIMA DE >1 ATO',
+            'SUBIR GPM - ACIMA DE 5 ATOS)',
             'GPM - FICHA IMPORTADA'
             
-            
         ],
-        default='REVISAR'
+        default='OFF - DUPLICIDADES'
         )
 
     # Validação de GACode
